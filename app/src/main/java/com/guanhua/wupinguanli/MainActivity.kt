@@ -23,10 +23,12 @@ import com.guanhua.wupinguanli.data.SettingsDataStore
 import com.guanhua.wupinguanli.ui.ConfigScreen
 import com.guanhua.wupinguanli.ui.HomeScreen
 import com.guanhua.wupinguanli.ui.PlaceScreen
+import com.guanhua.wupinguanli.ui.PlacesScreen
 import com.guanhua.wupinguanli.viewmodel.AppViewModelFactory
 import com.guanhua.wupinguanli.viewmodel.ConfigViewModel
 import com.guanhua.wupinguanli.viewmodel.HomeViewModel
 import com.guanhua.wupinguanli.viewmodel.PlaceViewModel
+import com.guanhua.wupinguanli.viewmodel.PlacesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -100,7 +102,35 @@ class MainActivity : ComponentActivity() {
                         val vm: HomeViewModel = viewModel(
                             factory = AppViewModelFactory(application, cfg)
                         )
-                        HomeScreen(viewModel = vm)
+                        HomeScreen(
+                            viewModel = vm,
+                            onNavigateToPlaces = {
+                                navController.navigate("places")
+                            },
+                            onNavigateToPlace = { slug ->
+                                navController.navigate("place/$slug") {
+                                    popUpTo("home")
+                                }
+                            }
+                        )
+                    }
+                }
+
+                composable("places") {
+                    val cfg = config
+                    if (cfg != null) {
+                        val vm: PlacesViewModel = viewModel(
+                            factory = AppViewModelFactory(application, cfg)
+                        )
+                        PlacesScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onPlaceClick = { slug ->
+                                navController.navigate("place/$slug") {
+                                    popUpTo("home")
+                                }
+                            }
+                        )
                     }
                 }
 

@@ -27,6 +27,9 @@ class AppViewModelFactory(
             modelClass.isAssignableFrom(PlaceViewModel::class.java) -> {
                 PlaceViewModel(repository!!) as T
             }
+            modelClass.isAssignableFrom(PlacesViewModel::class.java) -> {
+                PlacesViewModel(repository!!) as T
+            }
             else -> throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")
         }
     }

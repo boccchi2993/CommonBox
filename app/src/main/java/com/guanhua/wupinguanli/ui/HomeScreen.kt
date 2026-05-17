@@ -11,14 +11,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -34,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.guanhua.wupinguanli.data.Item
 import com.guanhua.wupinguanli.viewmodel.HomeViewModel
 
@@ -41,12 +51,19 @@ import com.guanhua.wupinguanli.viewmodel.HomeViewModel
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
-    onItemClick: (Item) -> Unit = {}
+    onItemClick: (Item) -> Unit = {},
+    onNavigateToPlaces: () -> Unit = {},
+    onNavigateToPlace: (slug: String) -> Unit = {}
 ) {
     val items by viewModel.items.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     var selectedItem by remember { mutableStateOf<Item?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showManualAddDialog by remember { mutableStateOf(false) }
+
+    val filteredItems = if (searchQuery.isBlank()) items
+    else items.filter { it.name.contains(searchQuery, ignoreCase = true) }
 
     Scaffold(
         topBar = {
@@ -57,36 +74,81 @@ fun HomeScreen(
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showManualAddDialog = true },
+                containerColor = MaterialTheme.colorScheme.primary
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "手动添加")
+            }
         }
     ) { paddingValues ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            if (isLoading && items.isEmpty()) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            } else if (items.isEmpty()) {
-                Text(
-                    text = "暂无物品\n请扫描 NFC 标签添加",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center)
+            // 搜索栏 + 位置管理按钮
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("搜索物品...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
                 )
-            } else {
-                PullToRefreshBox(
-                    isRefreshing = isLoading,
-                    onRefresh = { viewModel.loadItems() }
+                Spacer(modifier = Modifier.width(8.dp))
+                SmallFloatingActionButton(
+                    onClick = onNavigateToPlaces,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
                 ) {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Text(
+                        "抽屉",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+
+            // 内容区域
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (isLoading && items.isEmpty()) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                } else if (items.isEmpty()) {
+                    Text(
+                        text = "暂无物品\n请扫描 NFC 标签添加\n或点击右下角 + 手动输入",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else if (filteredItems.isEmpty()) {
+                    Text(
+                        text = "未找到匹配 \"$searchQuery\" 的物品",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else {
+                    PullToRefreshBox(
+                        isRefreshing = isLoading,
+                        onRefresh = { viewModel.loadItems() }
                     ) {
-                        items(items, key = { it.id }) { item ->
-                            ItemCard(
-                                item = item,
-                                onClick = { selectedItem = item }
-                            )
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(filteredItems, key = { it.id }) { item ->
+                                ItemCard(
+                                    item = item,
+                                    onClick = { selectedItem = item }
+                                )
+                            }
                         }
                     }
                 }
@@ -94,6 +156,18 @@ fun HomeScreen(
         }
     }
 
+    // 手动添加弹窗
+    if (showManualAddDialog) {
+        ManualAddDialog(
+            onDismiss = { showManualAddDialog = false },
+            onConfirm = { slug ->
+                showManualAddDialog = false
+                onNavigateToPlace(slug)
+            }
+        )
+    }
+
+    // 物品详情
     selectedItem?.let { item ->
         ItemDetailDialog(
             item = item,
@@ -105,6 +179,7 @@ fun HomeScreen(
         )
     }
 
+    // 错误提示
     errorMessage?.let { msg ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { viewModel.clearError() },
@@ -116,6 +191,53 @@ fun HomeScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ManualAddDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (slug: String) -> Unit
+) {
+    var slug by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = MaterialTheme.shapes.extraLarge
+        ) {
+            Column(modifier = Modifier.padding(24.dp)) {
+                Text("手动添加位置", style = MaterialTheme.typography.headlineSmall)
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = slug,
+                    onValueChange = { slug = it },
+                    label = { Text("位置标识 (slug)") },
+                    placeholder = { Text("例如: shelf-a1") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "输入 NFC 标签的 slug，格式: 小写字母、数字、-、_",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                androidx.compose.material3.Button(
+                    onClick = {
+                        val cleaned = slug.trim().lowercase()
+                        if (cleaned.matches(Regex("^[a-z0-9_-]{1,64}$"))) {
+                            onConfirm(cleaned)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = slug.isNotBlank()
+                ) { Text("前往") }
+            }
+        }
     }
 }
 

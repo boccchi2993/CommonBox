@@ -45,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -307,9 +310,13 @@ fun ItemCard(item: Item, onClick: () -> Unit) {
 fun formatDateTime(isoString: String): String {
     if (isoString.isBlank()) return ""
     return try {
-        val cleaned = isoString.replace("T", " ")
-            .substringBefore("+")
-            .substringBefore(".")
-        if (cleaned.length >= 16) cleaned.substring(0, 16) else cleaned
-    } catch (_: Exception) { isoString }
+        val utcFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val localFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        val date = utcFormat.parse(isoString.substringBefore("+").substringBefore("."))
+        if (date != null) localFormat.format(date) else isoString.substring(0, minOf(16, isoString.length))
+    } catch (_: Exception) {
+        isoString.substring(0, minOf(16, isoString.length))
+    }
 }

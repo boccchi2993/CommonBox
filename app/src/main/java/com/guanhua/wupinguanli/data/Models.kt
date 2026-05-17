@@ -8,6 +8,7 @@ data class Place(
     val household_id: String = "",
     val slug: String = "",
     val name: String = "",
+    val deleted_at: String? = null,
     val created_at: String = ""
 )
 

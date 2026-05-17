@@ -36,4 +36,13 @@ class PlacesViewModel(
     fun clearError() {
         _errorMessage.value = null
     }
+
+    fun softDeletePlace(placeId: String) {
+        viewModelScope.launch {
+            repository.softDeletePlace(placeId).fold(
+                onSuccess = { loadPlaces() },
+                onFailure = { _errorMessage.value = it.message }
+            )
+        }
+    }
 }

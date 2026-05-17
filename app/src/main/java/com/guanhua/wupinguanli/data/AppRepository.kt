@@ -87,11 +87,11 @@ class AppRepository(
 
     // ── PLACES ─────────────────────────────────────────────
 
-    /** 根据 slug 查找位置（服务端过滤已删除物品） */
+    /** 根据 slug 查找位置（服务端过滤已删除位置和物品） */
     suspend fun fetchPlaceBySlug(slug: String): Result<PlaceWithItems?> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url("$restUrl/places?$hhFilter&slug=eq.$slug&select=*,items(*)&items.deleted_at=is.null&items.order=created_at.desc")
+                .url("$restUrl/places?$hhFilter&deleted_at=is.null&slug=eq.$slug&select=*,items(*)&items.deleted_at=is.null&items.order=created_at.desc")
                 .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
                 .build()
             val list: List<PlaceWithItems> = execListRaw(request)
@@ -129,14 +129,55 @@ class AppRepository(
         }
     }
 
-    /** 拉取当前 household 所有位置（服务端过滤已删除物品） */
+    /** 拉取当前 household 所有未删除位置（服务端过滤） */
     suspend fun fetchPlaces(): Result<List<PlaceWithItems>> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url("$restUrl/places?$hhFilter&select=*,items(*)&items.deleted_at=is.null&items.order=created_at.desc")
+                .url("$restUrl/places?$hhFilter&deleted_at=is.null&select=*,items(*)&items.deleted_at=is.null&items.order=created_at.desc")
                 .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
                 .build()
             execList(request)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** 软删除位置及其所有物品 */
+    suspend fun softDeletePlace(placeId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val now = isoNow()
+
+            // 1. 软删除该位置下的所有物品
+            val itemBody = SupabaseApi.toJson(mapOf("deleted_at" to now))
+            val itemRequest = Request.Builder()
+                .url("$restUrl/items?place_id=eq.$placeId&$hhFilter")
+                .patch(itemBody.toRequestBody(jsonMediaType))
+                .header("Prefer", "return=minimal")
+                .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
+                .build()
+            val itemResponse = client.newCall(itemRequest).execute()
+
+            // 2. 软删除位置本身，同时释放 slug 供后续复用
+            val slugSuffix = now.replace(":", "").replace("-", "").replace("T", "_").substring(0, 15)
+            val placeBody = SupabaseApi.toJson(
+                mapOf(
+                    "deleted_at" to now,
+                    "slug" to "_deleted_${slugSuffix}"
+                )
+            )
+            val placeRequest = Request.Builder()
+                .url("$restUrl/places?id=eq.$placeId&$hhFilter")
+                .patch(placeBody.toRequestBody(jsonMediaType))
+                .header("Prefer", "return=minimal")
+                .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
+                .build()
+            val placeResponse = client.newCall(placeRequest).execute()
+
+            if (itemResponse.isSuccessful && placeResponse.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IOException("删除位置失败"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

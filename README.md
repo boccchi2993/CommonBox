@@ -25,15 +25,21 @@ Each NFC tag represents a physical location (`commonbox://place/{slug}`). Scan a
 Run this SQL in your Supabase SQL Editor:
 
 ```sql
+drop table if exists items;
+drop table if exists places;
+
 create table places (
   id uuid primary key default gen_random_uuid(),
-  slug text unique not null,
+  household_id text not null,
+  slug text not null,
   name text not null,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  unique (household_id, slug)
 );
 
 create table items (
   id uuid primary key default gen_random_uuid(),
+  household_id text not null,
   place_id uuid references places(id) on delete cascade,
   name text not null,
   quantity text,
@@ -43,11 +49,24 @@ create table items (
   updated_at timestamptz default now()
 );
 
+create index idx_places_household_slug
+on places (household_id, slug);
+
+create index idx_items_active_by_household_created
+on items (household_id, created_at desc)
+where deleted_at is null;
+
+create index idx_items_active_by_place_created
+on items (household_id, place_id, created_at desc)
+where deleted_at is null;
+
 alter table places enable row level security;
 alter table items enable row level security;
 create policy "allow_all" on places for all using (true) with check (true);
 create policy "allow_all" on items for all using (true) with check (true);
 ```
+
+> **Security note**: The RLS policies above are wide-open (any anon key holder can access the tables). The app enforces household scoping at the query level, but the database itself is not truly isolated. For production, replace `using (true)` with `using (household_id = current_setting('app.household_id'))` and pass the household ID as a header from the app.
 
 ### 2. NFC Tags
 

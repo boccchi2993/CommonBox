@@ -24,11 +24,13 @@ import com.guanhua.wupinguanli.ui.ConfigScreen
 import com.guanhua.wupinguanli.ui.HomeScreen
 import com.guanhua.wupinguanli.ui.PlaceScreen
 import com.guanhua.wupinguanli.ui.PlacesScreen
+import com.guanhua.wupinguanli.ui.SettingsScreen
 import com.guanhua.wupinguanli.viewmodel.AppViewModelFactory
 import com.guanhua.wupinguanli.viewmodel.ConfigViewModel
 import com.guanhua.wupinguanli.viewmodel.HomeViewModel
 import com.guanhua.wupinguanli.viewmodel.PlaceViewModel
 import com.guanhua.wupinguanli.viewmodel.PlacesViewModel
+import com.guanhua.wupinguanli.viewmodel.SettingsViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -111,6 +113,9 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate("place/$slug") {
                                     popUpTo("home")
                                 }
+                            },
+                            onNavigateToSettings = {
+                                navController.navigate("settings")
                             }
                         )
                     }
@@ -128,6 +133,24 @@ class MainActivity : ComponentActivity() {
                             onPlaceClick = { slug ->
                                 navController.navigate("place/$slug") {
                                     popUpTo("home")
+                                }
+                            }
+                        )
+                    }
+                }
+
+                composable("settings") {
+                    val cfg = config
+                    if (cfg != null) {
+                        val vm: SettingsViewModel = viewModel(
+                            factory = AppViewModelFactory(application, cfg)
+                        )
+                        SettingsScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onConfigCleared = {
+                                navController.navigate("config") {
+                                    popUpTo(0) { inclusive = true }
                                 }
                             }
                         )

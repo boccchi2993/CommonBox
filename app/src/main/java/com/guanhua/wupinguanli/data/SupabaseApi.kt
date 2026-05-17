@@ -4,7 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 
 object SupabaseApi {
-    private val json = Json {
+    @PublishedApi internal val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
         coerceInputValues = true

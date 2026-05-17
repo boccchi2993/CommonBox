@@ -27,13 +27,15 @@ class AppRepository(
         "Authorization" to "Bearer $anonKey"
     )
 
+    private val hhFilter get() = "household_id=eq.$householdId"
+
     // ── ITEMS ──────────────────────────────────────────────
 
-    /** 拉取所有未删除的物品，携带所属位置名称 */
+    /** 拉取当前 household 所有未删除物品，携带所属位置名称 */
     suspend fun fetchItems(): Result<List<Item>> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url("$restUrl/items?select=*,place:places(name)&deleted_at=is.null&order=created_at.desc")
+                .url("$restUrl/items?$hhFilter&select=*,place:places(name)&deleted_at=is.null&order=created_at.desc")
                 .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
                 .build()
             execList(request)
@@ -42,24 +44,12 @@ class AppRepository(
         }
     }
 
-    /** 按位置 ID 拉取该位置下的未删除物品 */
-    suspend fun fetchItemsByPlaceId(placeId: String): Result<List<Item>> = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder()
-                .url("$restUrl/items?place_id=eq.$placeId&deleted_at=is.null&order=created_at.desc")
-                .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
-                .build()
-            execList(request)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    /** 添加物品 */
+    /** 添加物品（带 household_id） */
     suspend fun addItem(placeId: String, name: String, quantity: String?, note: String?): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val body = SupabaseApi.toJson(
                 mapOf(
+                    "household_id" to householdId,
                     "place_id" to placeId,
                     "name" to name,
                     "quantity" to quantity,
@@ -78,13 +68,13 @@ class AppRepository(
         }
     }
 
-    /** 软删除物品（设置 deleted_at 为当前时间） */
+    /** 软删除物品（双条件：id + household_id） */
     suspend fun softDeleteItem(itemId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val now = isoNow()
             val body = SupabaseApi.toJson(mapOf("deleted_at" to now))
             val request = Request.Builder()
-                .url("$restUrl/items?id=eq.$itemId")
+                .url("$restUrl/items?id=eq.$itemId&$hhFilter")
                 .patch(body.toRequestBody(jsonMediaType))
                 .header("Prefer", "return=minimal")
                 .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
@@ -97,28 +87,30 @@ class AppRepository(
 
     // ── PLACES ─────────────────────────────────────────────
 
-    /** 根据 slug 查找位置（含未删除物品） */
+    /** 根据 slug 查找位置（服务端过滤已删除物品） */
     suspend fun fetchPlaceBySlug(slug: String): Result<PlaceWithItems?> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url("$restUrl/places?slug=eq.$slug&select=*,items(*)&items.order=created_at.desc")
+                .url("$restUrl/places?$hhFilter&slug=eq.$slug&select=*,items(*)&items.deleted_at=is.null&items.order=created_at.desc")
                 .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
                 .build()
             val list: List<PlaceWithItems> = execListRaw(request)
-            // 过滤掉已删除物品
-            val place = list.firstOrNull()?.copy(
-                items = list.firstOrNull()?.items?.filter { it.deleted_at == null } ?: emptyList()
-            )
-            Result.success(place)
+            Result.success(list.firstOrNull())
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    /** 新建位置 */
+    /** 新建位置（带 household_id） */
     suspend fun createPlace(slug: String, name: String): Result<Place> = withContext(Dispatchers.IO) {
         try {
-            val body = SupabaseApi.toJson(mapOf("slug" to slug, "name" to name))
+            val body = SupabaseApi.toJson(
+                mapOf(
+                    "household_id" to householdId,
+                    "slug" to slug,
+                    "name" to name
+                )
+            )
             val request = Request.Builder()
                 .url("$restUrl/places")
                 .post(body.toRequestBody(jsonMediaType))
@@ -137,15 +129,14 @@ class AppRepository(
         }
     }
 
-    /** 拉取所有位置（含未删除物品数） */
+    /** 拉取当前 household 所有位置（服务端过滤已删除物品） */
     suspend fun fetchPlaces(): Result<List<PlaceWithItems>> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url("$restUrl/places?select=*,items(*)&order=created_at.desc")
+                .url("$restUrl/places?$hhFilter&select=*,items(*)&items.deleted_at=is.null&items.order=created_at.desc")
                 .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
                 .build()
-            val list: List<PlaceWithItems> = execListRaw(request)
-            Result.success(list.map { it.copy(items = it.items.filter { item -> item.deleted_at == null }) })
+            execList(request)
         } catch (e: Exception) {
             Result.failure(e)
         }

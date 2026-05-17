@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Place(
     val id: String = "",
+    val household_id: String = "",
     val slug: String = "",
     val name: String = "",
     val created_at: String = ""
@@ -13,6 +14,7 @@ data class Place(
 @Serializable
 data class Item(
     val id: String = "",
+    val household_id: String = "",
     val place_id: String = "",
     val name: String = "",
     val quantity: String? = null,
@@ -32,6 +34,7 @@ data class PlaceRef(
 @Serializable
 data class PlaceWithItems(
     val id: String = "",
+    val household_id: String = "",
     val slug: String = "",
     val name: String = "",
     val created_at: String = "",

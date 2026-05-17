@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val URI_SCHEME = "commonbox"
         private const val URI_HOST = "place"
+        private val SLUG_REGEX = Regex("^[a-z0-9_-]{1,64}$")
     }
 
     private lateinit var dataStore: SettingsDataStore
@@ -176,10 +177,12 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
 
-        if (!placeSlug.isNullOrBlank()) {
+        if (!placeSlug.isNullOrBlank() && isValidSlug(placeSlug)) {
             _nfcSlug.value = placeSlug
         }
     }
+
+    private fun isValidSlug(slug: String): Boolean = slug.matches(SLUG_REGEX)
 
     private fun readPlaceSlugFromNdef(intent: Intent): String? {
         val rawMessages: Array<Parcelable>? =

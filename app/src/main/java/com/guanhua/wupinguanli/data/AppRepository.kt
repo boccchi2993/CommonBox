@@ -142,41 +142,19 @@ class AppRepository(
         }
     }
 
-    /** 软删除位置及其所有物品 */
+    /** 软删除位置及其所有物品（通过数据库 RPC 事务执行） */
     suspend fun softDeletePlace(placeId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val now = isoNow()
-
-            // 1. 软删除该位置下的所有物品
-            val itemBody = SupabaseApi.toJson(mapOf("deleted_at" to now))
-            val itemRequest = Request.Builder()
-                .url("$restUrl/items?place_id=eq.$placeId&$hhFilter")
-                .patch(itemBody.toRequestBody(jsonMediaType))
-                .header("Prefer", "return=minimal")
-                .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
-                .build()
-            val itemResponse = client.newCall(itemRequest).execute()
-
-            // 2. 软删除位置本身，同时释放 slug 供后续复用（带 placeId 前缀防冲突）
-            val placeBody = SupabaseApi.toJson(
-                mapOf(
-                    "deleted_at" to now,
-                    "slug" to "_deleted_$placeId"
-                )
+            val body = SupabaseApi.toJson(
+                mapOf("p_place_id" to placeId, "p_household_id" to householdId)
             )
-            val placeRequest = Request.Builder()
-                .url("$restUrl/places?id=eq.$placeId&$hhFilter")
-                .patch(placeBody.toRequestBody(jsonMediaType))
+            val request = Request.Builder()
+                .url("$restUrl/rpc/soft_delete_place")
+                .post(body.toRequestBody(jsonMediaType))
                 .header("Prefer", "return=minimal")
                 .apply { authHeaders().forEach { (k, v) -> header(k, v) } }
                 .build()
-            val placeResponse = client.newCall(placeRequest).execute()
-
-            if (itemResponse.isSuccessful && placeResponse.isSuccessful) {
-                Result.success(Unit)
-            } else {
-                Result.failure(IOException("删除位置失败 (items=${itemResponse.code}, place=${placeResponse.code})"))
-            }
+            execUnit(request)
         } catch (e: Exception) {
             Result.failure(e)
         }

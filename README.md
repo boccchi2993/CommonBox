@@ -72,6 +72,29 @@ create policy "allow_all" on items for all using (true) with check (true);
 > alter table places add column if not exists deleted_at timestamptz;
 > ```
 
+> **RPC function**: Soft-delete a place and all its items in one transaction:
+> ```sql
+> create or replace function soft_delete_place(p_place_id uuid, p_household_id text)
+> returns void
+> language plpgsql
+> as $$
+> begin
+>   update items
+>   set deleted_at = now()
+>   where place_id = p_place_id
+>     and household_id = p_household_id
+>     and deleted_at is null;
+> 
+>   update places
+>   set deleted_at = now(),
+>       slug = '_deleted_' || p_place_id::text
+>   where id = p_place_id
+>     and household_id = p_household_id
+>     and deleted_at is null;
+> end;
+> $$;
+> ```
+
 > **Security note**: These RLS policies are permissive and intended only for private MVP testing.
 > The app filters rows by `household_id` at the query level, but this is not a security boundary.
 > Before using CommonBox in a public or multi-tenant environment, replace these policies with real

@@ -104,8 +104,10 @@ fun ConfigScreen(
 
             OutlinedTextField(
                 value = householdId,
-                onValueChange = { householdId = it },
+                onValueChange = { householdId = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '-' } },
                 label = { Text("Household ID") },
+                placeholder = { Text("my-home") },
+                supportingText = { Text("仅限小写字母、数字、-、_") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isSaving

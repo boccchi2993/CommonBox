@@ -52,12 +52,20 @@ fun PlaceScreen(
     val isCreatingPlace by viewModel.isCreatingPlace.collectAsState()
     val isAdding by viewModel.isAdding.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+    val addSuccess by viewModel.addSuccess.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedItem by remember { mutableStateOf<Item?>(null) }
 
     LaunchedEffect(placeSlug) {
         viewModel.loadPlace(placeSlug)
+    }
+
+    // 添加成功后关闭弹窗
+    LaunchedEffect(addSuccess) {
+        if (addSuccess) {
+            showAddDialog = false
+        }
     }
 
     Scaffold(
@@ -157,14 +165,15 @@ fun PlaceScreen(
         )
     }
 
-    // 添加物品弹窗
+    // 添加物品弹窗（成功后由 LaunchedEffect 关闭）
     if (showAddDialog) {
         AddItemDialog(
             isAdding = isAdding,
-            onDismiss = { showAddDialog = false },
+            onDismiss = {
+                if (!isAdding) showAddDialog = false
+            },
             onConfirm = { name, quantity, note ->
                 viewModel.addItem(name, quantity, note)
-                showAddDialog = false
             }
         )
     }

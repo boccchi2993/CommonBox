@@ -29,6 +29,9 @@ class PlaceViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    private val _addSuccess = MutableStateFlow(false)
+    val addSuccess: StateFlow<Boolean> = _addSuccess.asStateFlow()
+
     fun loadPlace(slug: String) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -62,10 +65,12 @@ class PlaceViewModel(
     /** 添加物品到当前位置 */
     fun addItem(name: String, quantity: String?, note: String?) {
         val placeId = _place.value?.id ?: return
+        _addSuccess.value = false
         viewModelScope.launch {
             _isAdding.value = true
             repository.addItem(placeId, name, quantity, note).fold(
                 onSuccess = {
+                    _addSuccess.value = true
                     loadPlace(_place.value!!.slug)
                 },
                 onFailure = { _errorMessage.value = it.message }

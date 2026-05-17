@@ -155,9 +155,10 @@ class AppRepository(
 
     private suspend inline fun <reified T> execListRaw(request: Request): List<T> {
         val response = client.newCall(request).execute()
-        return if (response.isSuccessful) {
-            SupabaseApi.parseBody(response.body?.string() ?: "[]")
-        } else emptyList()
+        if (!response.isSuccessful) {
+            throw IOException("请求失败: ${response.code} ${response.message}")
+        }
+        return SupabaseApi.parseBody(response.body?.string() ?: "[]")
     }
 
     private suspend fun execUnit(request: Request): Result<Unit> {

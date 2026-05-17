@@ -66,7 +66,11 @@ create policy "allow_all" on places for all using (true) with check (true);
 create policy "allow_all" on items for all using (true) with check (true);
 ```
 
-> **Security note**: The RLS policies above are wide-open (any anon key holder can access the tables). The app enforces household scoping at the query level, but the database itself is not truly isolated. For production, replace `using (true)` with `using (household_id = current_setting('app.household_id'))` and pass the household ID as a header from the app.
+> **Security note**: These RLS policies are permissive and intended only for private MVP testing.
+> The app filters rows by `household_id` at the query level, but this is not a security boundary.
+> Before using CommonBox in a public or multi-tenant environment, replace these policies with real
+> authentication-based RLS, for example by using Supabase Auth and checking JWT claims
+> or household membership tables.
 
 ### 2. NFC Tags
 
@@ -76,7 +80,7 @@ Write each NFC tag with an NDEF URI record:
 commonbox://place/{your-slug}
 ```
 
-Examples: `commonbox://place/fridge-middle`, `commonbox://place/shelf-A1`
+Examples: `commonbox://place/fridge-middle`, `commonbox://place/shelf-a1`
 
 ### 3. App
 

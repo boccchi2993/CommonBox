@@ -157,12 +157,11 @@ class AppRepository(
                 .build()
             val itemResponse = client.newCall(itemRequest).execute()
 
-            // 2. 软删除位置本身，同时释放 slug 供后续复用
-            val slugSuffix = now.replace(":", "").replace("-", "").replace("T", "_").substring(0, 15)
+            // 2. 软删除位置本身，同时释放 slug 供后续复用（带 placeId 前缀防冲突）
             val placeBody = SupabaseApi.toJson(
                 mapOf(
                     "deleted_at" to now,
-                    "slug" to "_deleted_${slugSuffix}"
+                    "slug" to "_deleted_$placeId"
                 )
             )
             val placeRequest = Request.Builder()
@@ -176,7 +175,7 @@ class AppRepository(
             if (itemResponse.isSuccessful && placeResponse.isSuccessful) {
                 Result.success(Unit)
             } else {
-                Result.failure(IOException("删除位置失败"))
+                Result.failure(IOException("删除位置失败 (items=${itemResponse.code}, place=${placeResponse.code})"))
             }
         } catch (e: Exception) {
             Result.failure(e)

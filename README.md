@@ -33,6 +33,7 @@ create table places (
   household_id text not null,
   slug text not null,
   name text not null,
+  deleted_at timestamptz,
   created_at timestamptz default now(),
   unique (household_id, slug)
 );
@@ -65,6 +66,11 @@ alter table items enable row level security;
 create policy "allow_all" on places for all using (true) with check (true);
 create policy "allow_all" on items for all using (true) with check (true);
 ```
+
+> **Migration**: If upgrading from an older schema, run:
+> ```sql
+> alter table places add column if not exists deleted_at timestamptz;
+> ```
 
 > **Security note**: These RLS policies are permissive and intended only for private MVP testing.
 > The app filters rows by `household_id` at the query level, but this is not a security boundary.

@@ -228,20 +228,8 @@ class MainActivity : ComponentActivity() {
                     android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
                 )
 
-                val ndefFilter = android.content.IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
-                    try { addDataScheme(URI_SCHEME) }
-                    catch (_: android.content.IntentFilter.MalformedMimeTypeException) {}
-                }
-
-                val techFilter = if (_pendingWriteSlug.value != null) {
-                    android.content.IntentFilter(NfcAdapter.ACTION_TECH_DISCOVERED)
-                } else null
-
-                adapter.enableForegroundDispatch(
-                    this, pendingIntent,
-                    listOfNotNull(ndefFilter, techFilter).toTypedArray(),
-                    null
-                )
+                // 接受所有 NFC 标签，写/读在 onNewIntent 中分支处理
+                adapter.enableForegroundDispatch(this, pendingIntent, null, null)
             }
         }
     }
@@ -286,47 +274,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun writeToNdef(ndef: Ndef, slug: String) {
+        val message = buildNdefMessage(slug)
+        val requiredSize = message.toByteArray().size
+
+        if (!ndef.isWritable) {
+            _writeResult.value = "标签不可写\n该标签已锁定为只读"
+            return
+        }
+
+        if (ndef.maxSize < requiredSize) {
+            _writeResult.value = "容量不足\n标签容量: ${ndef.maxSize} bytes\n需要: $requiredSize bytes"
+            return
+        }
+
         try {
-            if (!ndef.isWritable) {
-                _writeResult.value = "标签不可写\n该标签已锁定为只读"
-                return
-            }
-
-            val message = buildNdefMessage(slug)
-            val requiredSize = message.toByteArray().size
-            if (ndef.maxSize < requiredSize) {
-                _writeResult.value = "容量不足\n标签容量: ${ndef.maxSize} bytes\n需要: $requiredSize bytes"
-                return
-            }
-
             ndef.connect()
             ndef.writeNdefMessage(message)
-            ndef.close()
-            _writeResult.value = "写入成功"
+            _writeResult.value = "写入成功。你可以继续写下一张标签，或返回。"
             Toast.makeText(this, "标签写入成功", Toast.LENGTH_SHORT).show()
         } catch (e: IOException) {
-            try { ndef.close() } catch (_: Exception) {}
             _writeResult.value = "写入失败\n${e.message}"
         } catch (e: Exception) {
-            try { ndef.close() } catch (_: Exception) {}
             _writeResult.value = "写入失败\n${e.message}"
+        } finally {
+            try { ndef.close() } catch (_: Exception) {}
         }
     }
 
     private fun formatToNdef(formatable: NdefFormatable, slug: String) {
+        val message = buildNdefMessage(slug)
         try {
-            val message = buildNdefMessage(slug)
             formatable.connect()
             formatable.format(message)
-            formatable.close()
-            _writeResult.value = "写入成功"
+            _writeResult.value = "写入成功。你可以继续写下一张标签，或返回。"
             Toast.makeText(this, "标签格式化并写入成功", Toast.LENGTH_SHORT).show()
         } catch (e: IOException) {
-            try { formatable.close() } catch (_: Exception) {}
             _writeResult.value = "格式化失败\n${e.message}"
         } catch (e: Exception) {
-            try { formatable.close() } catch (_: Exception) {}
             _writeResult.value = "格式化失败\n${e.message}"
+        } finally {
+            try { formatable.close() } catch (_: Exception) {}
         }
     }
 

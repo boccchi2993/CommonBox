@@ -2,7 +2,11 @@ package com.guanhua.wupinguanli
 
 import android.content.Intent
 import android.nfc.NdefMessage
+import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.nfc.tech.Ndef
+import android.nfc.tech.NdefFormatable
 import android.os.Bundle
 import android.os.Parcelable
 import android.widget.Toast
@@ -25,6 +29,7 @@ import com.guanhua.wupinguanli.ui.HomeScreen
 import com.guanhua.wupinguanli.ui.PlaceScreen
 import com.guanhua.wupinguanli.ui.PlacesScreen
 import com.guanhua.wupinguanli.ui.SettingsScreen
+import com.guanhua.wupinguanli.ui.WriteNfcScreen
 import com.guanhua.wupinguanli.viewmodel.AppViewModelFactory
 import com.guanhua.wupinguanli.viewmodel.ConfigViewModel
 import com.guanhua.wupinguanli.viewmodel.HomeViewModel
@@ -32,6 +37,7 @@ import com.guanhua.wupinguanli.viewmodel.PlaceViewModel
 import com.guanhua.wupinguanli.viewmodel.PlacesViewModel
 import com.guanhua.wupinguanli.viewmodel.SettingsViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
 
@@ -39,11 +45,14 @@ class MainActivity : ComponentActivity() {
         private const val URI_SCHEME = "commonbox"
         private const val URI_HOST = "place"
         private val SLUG_REGEX = Regex("^[a-z0-9_-]{1,64}$")
+        private const val PACKAGE_NAME = "com.guanhua.wupinguanli"
     }
 
     private lateinit var dataStore: SettingsDataStore
     private var nfcAdapter: NfcAdapter? = null
     private val _nfcSlug = MutableStateFlow<String?>(null)
+    private val _pendingWriteSlug = MutableStateFlow<String?>(null)
+    private val _writeResult = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,8 +65,10 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "此设备不支持 NFC", Toast.LENGTH_LONG).show()
         }
 
-        // 冷启动时处理 NFC intent
-        handleNfcIntent(intent)
+        // 冷启动时处理 NFC intent（不在写模式下才读取）
+        if (_pendingWriteSlug.value == null) {
+            handleNfcIntent(intent)
+        }
 
         setContent {
             val config by dataStore.config.collectAsState(initial = null)
@@ -66,7 +77,6 @@ class MainActivity : ComponentActivity() {
 
             val startRoute = if (config != null) "home" else "config"
 
-            // 等待导航就绪且配置加载后跳转到 NFC 位置
             LaunchedEffect(nfcSlug, config) {
                 nfcSlug?.let { slug ->
                     if (config != null) {
@@ -132,6 +142,9 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate("place/$slug?autoAdd=false") {
                                     popUpTo("home")
                                 }
+                            },
+                            onWriteNfc = { slug ->
+                                navController.navigate("write-nfc/$slug")
                             }
                         )
                     }
@@ -178,6 +191,27 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+
+                composable(
+                    route = "write-nfc/{slug}",
+                    arguments = listOf(navArgument("slug") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val slug = backStackEntry.arguments?.getString("slug") ?: return@composable
+                    val writeResult by _writeResult.collectAsState()
+                    WriteNfcScreen(
+                        slug = slug,
+                        writeResult = writeResult,
+                        onBack = { navController.popBackStack() },
+                        onEnterWriteMode = {
+                            _pendingWriteSlug.value = slug
+                            _writeResult.value = null
+                        },
+                        onExitWriteMode = {
+                            _pendingWriteSlug.value = null
+                            _writeResult.value = null
+                        }
+                    )
+                }
             }
         }
     }
@@ -199,9 +233,13 @@ class MainActivity : ComponentActivity() {
                     catch (_: android.content.IntentFilter.MalformedMimeTypeException) {}
                 }
 
+                val techFilter = if (_pendingWriteSlug.value != null) {
+                    android.content.IntentFilter(NfcAdapter.ACTION_TECH_DISCOVERED)
+                } else null
+
                 adapter.enableForegroundDispatch(
                     this, pendingIntent,
-                    arrayOf(ndefFilter),
+                    listOfNotNull(ndefFilter, techFilter).toTypedArray(),
                     null
                 )
             }
@@ -215,8 +253,90 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleNfcIntent(intent)
+        val writeSlug = _pendingWriteSlug.value
+        if (writeSlug != null) {
+            handleWriteIntent(intent, writeSlug)
+        } else {
+            handleNfcIntent(intent)
+        }
     }
+
+    // ── WRITE MODE ────────────────────────────────────────
+
+    private fun handleWriteIntent(intent: Intent, slug: String) {
+        val tag: Tag? = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG)
+        if (tag == null) {
+            _writeResult.value = "错误: 未检测到 NFC 标签"
+            return
+        }
+
+        val ndef = Ndef.get(tag)
+        if (ndef != null) {
+            writeToNdef(ndef, slug)
+            return
+        }
+
+        val formatable = NdefFormatable.get(tag)
+        if (formatable != null) {
+            formatToNdef(formatable, slug)
+            return
+        }
+
+        _writeResult.value = "标签不支持 NDEF\n无法写入"
+    }
+
+    private fun writeToNdef(ndef: Ndef, slug: String) {
+        try {
+            if (!ndef.isWritable) {
+                _writeResult.value = "标签不可写\n该标签已锁定为只读"
+                return
+            }
+
+            val message = buildNdefMessage(slug)
+            val requiredSize = message.toByteArray().size
+            if (ndef.maxSize < requiredSize) {
+                _writeResult.value = "容量不足\n标签容量: ${ndef.maxSize} bytes\n需要: $requiredSize bytes"
+                return
+            }
+
+            ndef.connect()
+            ndef.writeNdefMessage(message)
+            ndef.close()
+            _writeResult.value = "写入成功"
+            Toast.makeText(this, "标签写入成功", Toast.LENGTH_SHORT).show()
+        } catch (e: IOException) {
+            try { ndef.close() } catch (_: Exception) {}
+            _writeResult.value = "写入失败\n${e.message}"
+        } catch (e: Exception) {
+            try { ndef.close() } catch (_: Exception) {}
+            _writeResult.value = "写入失败\n${e.message}"
+        }
+    }
+
+    private fun formatToNdef(formatable: NdefFormatable, slug: String) {
+        try {
+            val message = buildNdefMessage(slug)
+            formatable.connect()
+            formatable.format(message)
+            formatable.close()
+            _writeResult.value = "写入成功"
+            Toast.makeText(this, "标签格式化并写入成功", Toast.LENGTH_SHORT).show()
+        } catch (e: IOException) {
+            try { formatable.close() } catch (_: Exception) {}
+            _writeResult.value = "格式化失败\n${e.message}"
+        } catch (e: Exception) {
+            try { formatable.close() } catch (_: Exception) {}
+            _writeResult.value = "格式化失败\n${e.message}"
+        }
+    }
+
+    private fun buildNdefMessage(slug: String): NdefMessage {
+        val uriRecord = NdefRecord.createUri("$URI_SCHEME://$URI_HOST/$slug")
+        val aarRecord = NdefRecord.createApplicationRecord(PACKAGE_NAME)
+        return NdefMessage(arrayOf(uriRecord, aarRecord))
+    }
+
+    // ── READ MODE ─────────────────────────────────────────
 
     private fun handleNfcIntent(intent: Intent) {
         val placeSlug = when (intent.action) {
@@ -250,7 +370,6 @@ class MainActivity : ComponentActivity() {
         for (message in rawMessages.map { it as NdefMessage }) {
             for (record in message.records) {
                 try {
-                    // 优先尝试 URI record
                     val uri = record.toUri()
                     if (uri != null && uri.scheme == URI_SCHEME && uri.host == URI_HOST) {
                         val slug = uri.lastPathSegment
@@ -258,7 +377,6 @@ class MainActivity : ComponentActivity() {
                     }
                 } catch (_: Exception) {}
 
-                // fallback: Text record
                 val payload = record.payload
                 if (payload.size < 2) continue
                 try {

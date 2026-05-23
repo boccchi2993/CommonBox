@@ -48,7 +48,8 @@ import com.guanhua.wupinguanli.viewmodel.PlacesViewModel
 fun PlacesScreen(
     viewModel: PlacesViewModel,
     onBack: () -> Unit,
-    onPlaceClick: (slug: String) -> Unit
+    onPlaceClick: (slug: String) -> Unit,
+    onWriteNfc: (slug: String) -> Unit = {}
 ) {
     val places by viewModel.places.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -109,7 +110,8 @@ fun PlacesScreen(
                             PlaceCard(
                                 place = place,
                                 onClick = { onPlaceClick(place.slug) },
-                                onDelete = { deleteTarget = place }
+                                onDelete = { deleteTarget = place },
+                                onWriteNfc = { onWriteNfc(place.slug) }
                             )
                         }
                     }
@@ -173,7 +175,7 @@ fun PlacesScreen(
 }
 
 @Composable
-private fun PlaceCard(place: PlaceWithItems, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun PlaceCard(place: PlaceWithItems, onClick: () -> Unit, onDelete: () -> Unit, onWriteNfc: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -206,8 +208,13 @@ private fun PlaceCard(place: PlaceWithItems, onClick: () -> Unit, onDelete: () -
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = onDelete) {
-                Text("删除", color = MaterialTheme.colorScheme.error)
+            Column {
+                TextButton(onClick = onWriteNfc) {
+                    Text("写标签")
+                }
+                TextButton(onClick = onDelete) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }

@@ -32,7 +32,6 @@ import com.guanhua.wupinguanli.viewmodel.PlaceViewModel
 import com.guanhua.wupinguanli.viewmodel.PlacesViewModel
 import com.guanhua.wupinguanli.viewmodel.SettingsViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 
 class MainActivity : ComponentActivity() {
 
@@ -67,16 +66,15 @@ class MainActivity : ComponentActivity() {
 
             val startRoute = if (config != null) "home" else "config"
 
-            // 等待导航就绪后跳转到 NFC 位置
-            LaunchedEffect(nfcSlug) {
+            // 等待导航就绪且配置加载后跳转到 NFC 位置
+            LaunchedEffect(nfcSlug, config) {
                 nfcSlug?.let { slug ->
-                    // 确保已离开 config 页面
                     if (config != null) {
                         navController.navigate("place/$slug") {
                             popUpTo("home")
                         }
+                        _nfcSlug.value = null
                     }
-                    _nfcSlug.value = null
                 }
             }
 
@@ -196,11 +194,9 @@ class MainActivity : ComponentActivity() {
                     catch (_: android.content.IntentFilter.MalformedMimeTypeException) {}
                 }
 
-                val techFilter = android.content.IntentFilter(NfcAdapter.ACTION_TECH_DISCOVERED)
-
                 adapter.enableForegroundDispatch(
                     this, pendingIntent,
-                    arrayOf(ndefFilter, techFilter),
+                    arrayOf(ndefFilter),
                     null
                 )
             }
@@ -225,8 +221,12 @@ class MainActivity : ComponentActivity() {
                     else null
                 } ?: readPlaceSlugFromNdef(intent)
             }
-            NfcAdapter.ACTION_TECH_DISCOVERED,
-            NfcAdapter.ACTION_TAG_DISCOVERED -> readPlaceSlugFromNdef(intent)
+            Intent.ACTION_VIEW -> {
+                intent.data?.let { uri ->
+                    if (uri.scheme == URI_SCHEME && uri.host == URI_HOST) uri.lastPathSegment
+                    else null
+                }
+            }
             else -> null
         }
 

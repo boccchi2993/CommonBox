@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(nfcSlug, config) {
                 nfcSlug?.let { slug ->
                     if (config != null) {
-                        navController.navigate("place/$slug") {
+                        navController.navigate("place/$slug?autoAdd=true") {
                             popUpTo("home")
                         }
                         _nfcSlug.value = null
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate("places")
                             },
                             onNavigateToPlace = { slug ->
-                                navController.navigate("place/$slug") {
+                                navController.navigate("place/$slug?autoAdd=true") {
                                     popUpTo("home")
                                 }
                             },
@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
                             onPlaceClick = { slug ->
-                                navController.navigate("place/$slug") {
+                                navController.navigate("place/$slug?autoAdd=false") {
                                     popUpTo("home")
                                 }
                             }
@@ -156,10 +156,14 @@ class MainActivity : ComponentActivity() {
                 }
 
                 composable(
-                    route = "place/{slug}",
-                    arguments = listOf(navArgument("slug") { type = NavType.StringType })
+                    route = "place/{slug}?autoAdd={autoAdd}",
+                    arguments = listOf(
+                        navArgument("slug") { type = NavType.StringType },
+                        navArgument("autoAdd") { type = NavType.BoolType; defaultValue = false }
+                    )
                 ) { backStackEntry ->
                     val slug = backStackEntry.arguments?.getString("slug") ?: return@composable
+                    val autoAdd = backStackEntry.arguments?.getBoolean("autoAdd") ?: false
                     val cfg = config
                     if (cfg != null) {
                         val vm: PlaceViewModel = viewModel(
@@ -168,6 +172,7 @@ class MainActivity : ComponentActivity() {
                         )
                         PlaceScreen(
                             placeSlug = slug,
+                            autoAdd = autoAdd,
                             viewModel = vm,
                             onBack = { navController.popBackStack() }
                         )
@@ -244,6 +249,16 @@ class MainActivity : ComponentActivity() {
 
         for (message in rawMessages.map { it as NdefMessage }) {
             for (record in message.records) {
+                try {
+                    // 优先尝试 URI record
+                    val uri = record.toUri()
+                    if (uri != null && uri.scheme == URI_SCHEME && uri.host == URI_HOST) {
+                        val slug = uri.lastPathSegment
+                        if (!slug.isNullOrBlank()) return slug
+                    }
+                } catch (_: Exception) {}
+
+                // fallback: Text record
                 val payload = record.payload
                 if (payload.size < 2) continue
                 try {

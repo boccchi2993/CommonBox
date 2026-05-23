@@ -44,6 +44,7 @@ import com.guanhua.wupinguanli.viewmodel.PlaceViewModel
 @Composable
 fun PlaceScreen(
     placeSlug: String,
+    autoAdd: Boolean = false,
     viewModel: PlaceViewModel,
     onBack: () -> Unit
 ) {
@@ -56,6 +57,7 @@ fun PlaceScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedItem by remember { mutableStateOf<Item?>(null) }
+    var autoAddConsumed by remember(placeSlug) { mutableStateOf(false) }
 
     LaunchedEffect(placeSlug) {
         viewModel.loadPlace(placeSlug)
@@ -65,6 +67,14 @@ fun PlaceScreen(
     LaunchedEffect(addSuccess) {
         if (addSuccess) {
             showAddDialog = false
+        }
+    }
+
+    // NFC 扫描进入：位置存在则自动弹出添加弹窗（只弹一次）
+    LaunchedEffect(autoAdd, place, isLoading) {
+        if (autoAdd && !autoAddConsumed && !isLoading && place != null) {
+            showAddDialog = true
+            autoAddConsumed = true
         }
     }
 
